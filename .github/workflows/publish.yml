@@ -1,0 +1,107 @@
+# The APT repository on GitHub Pages: the latest TwinDesk release's .deb files, indexed and signed.
+# Nothing is kept in git (a .deb is over GitHub's 100 MB file limit): each run downloads them from
+# the release and deploys the whole repository as the Pages site.
+# Every 3 hours it checks for a new release (deployed only when there is one); by hand it always
+# deploys. Needs the APT_GPG_KEY secret: the private signing key (twindesk.asc is its public half).
+name: publish
+
+on:
+  schedule:
+    - cron: '23 */3 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  SITE: https://inukaasith.github.io/twindesk-apt
+  SOURCE: InukaAsith/TwinDesk
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.release.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Latest release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/$SOURCE/releases/latest" -q .tag_name)
+          live=$(curl -fsS "$SITE/VERSION" 2>/dev/null || true)
+          debs=$(gh release view "$tag" -R "$SOURCE" --json assets -q '[.assets[].name | select(endswith(".deb"))] | length')
+          deploy=true
+          if [ "$debs" = 0 ]; then echo "::warning::$tag has no .deb yet"; deploy=false
+          elif [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$tag" = "$live" ]; then echo "$tag is already published"; deploy=false; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
+
+      - name: Build the repository
+        if: steps.release.outputs.deploy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+          APT_GPG_KEY: ${{ secrets.APT_GPG_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "$APT_GPG_KEY" ] || { echo "::error::No APT_GPG_KEY secret"; exit 1; }
+          mkdir -p dl site/pool/main/t/twindesk
+          gh release download "$TAG" -R "$SOURCE" -p '*.deb' -D dl
+          # Debian's own file names (package_version_arch.deb): apt-ftparchive picks architectures by them.
+          for f in dl/*.deb; do
+            n="$(dpkg-deb -f "$f" Package)_$(dpkg-deb -f "$f" Version)_$(dpkg-deb -f "$f" Architecture).deb"
+            mv "$f" "site/pool/main/t/twindesk/$n"
+          done
+          cd site
+          for arch in amd64 arm64; do
+            d=dists/stable/main/binary-$arch
+            mkdir -p "$d"
+            apt-ftparchive --arch "$arch" packages pool > "$d/Packages"
+            gzip -9kf "$d/Packages"
+          done
+          apt-ftparchive \
+            -o APT::FTPArchive::Release::Origin=TwinDesk \
+            -o APT::FTPArchive::Release::Label=TwinDesk \
+            -o APT::FTPArchive::Release::Suite=stable \
+            -o APT::FTPArchive::Release::Codename=stable \
+            -o APT::FTPArchive::Release::Architectures="amd64 arm64" \
+            -o APT::FTPArchive::Release::Components=main \
+            -o APT::FTPArchive::Release::Description="TwinDesk" \
+            release dists/stable > Release.tmp
+          mv Release.tmp dists/stable/Release
+          export GNUPGHOME="$(mktemp -d)"
+          printf '%s\n' "$APT_GPG_KEY" | gpg --batch --import
+          gpg --batch --yes --clearsign -o dists/stable/InRelease dists/stable/Release
+          gpg --batch --yes --armor --detach-sign -o dists/stable/Release.gpg dists/stable/Release
+          rm -rf "$GNUPGHOME"
+          cp ../twindesk.gpg ../twindesk.asc ../index.html .
+          echo "$TAG" > VERSION
+          touch .nojekyll
+          find . -type f | sort
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.release.outputs.deploy == 'true'
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

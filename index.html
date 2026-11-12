@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TwinDesk APT</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fff; --fg: #1d1d1f; --muted: #6e6e73; --code: #f2f2f5; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #111113; --fg: #f5f5f7; --muted: #98989d; --code: #1f1f23; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 system-ui, -apple-system, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px; }
+  h1 { font-size: 28px; margin: 0 0 8px; }
+  p { color: var(--muted); }
+  pre { background: var(--code); padding: 16px; border-radius: 10px; overflow-x: auto; font-size: 13.5px; }
+  a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+<h1>TwinDesk for Debian and Ubuntu</h1>
+<p>Add this repository once and <code>apt upgrade</code> keeps <a href="https://github.com/InukaAsith/TwinDesk">TwinDesk</a> up to date.</p>
+<pre>sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://inukaasith.github.io/twindesk-apt/twindesk.gpg | sudo tee /etc/apt/keyrings/twindesk.gpg &gt; /dev/null
+echo "deb [signed-by=/etc/apt/keyrings/twindesk.gpg] https://inukaasith.github.io/twindesk-apt stable main" | sudo tee /etc/apt/sources.list.d/twindesk.list
+sudo apt update
+sudo apt install twindesk</pre>
+<p>Signing key: <a href="twindesk.asc">twindesk.asc</a> · 257C 10FF 3E45 7783 ADF4 3601 6BC8 9391 983A 083E</p>
+</main>
+</body>
+</html>
