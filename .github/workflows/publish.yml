@@ -40,7 +40,7 @@ jobs:
         run: |
           tag=$(gh api "repos/$SOURCE/releases/latest" -q .tag_name)
           live=$(curl -fsS "$SITE/VERSION" 2>/dev/null || true)
-          debs=$(gh release view "$tag" -R "$SOURCE" --json assets -q '[.assets[].name | select(endswith(".deb"))] | length')
+          debs=$(gh release view "$tag" -R "$SOURCE" --json assets -q '[.assets[].name | select(endswith(".deb") and (contains("FullKVM") | not))] | length')
           deploy=true
           if [ "$debs" = 0 ]; then echo "::warning::$tag has no .deb yet"; deploy=false
           elif [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$tag" = "$live" ]; then echo "$tag is already published"; deploy=false; fi
@@ -58,6 +58,9 @@ jobs:
           [ -n "$APT_GPG_KEY" ] || { echo "::error::No APT_GPG_KEY secret"; exit 1; }
           mkdir -p dl site/pool/main/t/twindesk
           gh release download "$TAG" -R "$SOURCE" -p '*.deb' -D dl
+          # One release carries every edition (3.2.0 on): the Full KVM .deb is the same package name and
+          # version, so it would replace the normal one here. The repository is the normal edition.
+          rm -f dl/*FullKVM*.deb
           # Debian's own file names (package_version_arch.deb): apt-ftparchive picks architectures by them.
           for f in dl/*.deb; do
             n="$(dpkg-deb -f "$f" Package)_$(dpkg-deb -f "$f" Version)_$(dpkg-deb -f "$f" Architecture).deb"
