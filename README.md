@@ -11,6 +11,9 @@ sudo apt update
 sudo apt install twindesk
 ```
 
+To install the FullKVM edition instead, run `sudo apt install twindesk-fullkvm`. It replaces the
+standard `twindesk` package.
+
 To remove it: `sudo apt remove twindesk`, then delete `/etc/apt/sources.list.d/twindesk.list` and
 `/etc/apt/keyrings/twindesk.gpg`.
 
